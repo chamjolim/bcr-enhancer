@@ -3,6 +3,7 @@ package com.chamjolim.bcrenhancer
 import android.content.Context
 import android.content.Intent
 import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
@@ -10,33 +11,52 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * 녹음파일의 데이터 모델
@@ -92,10 +112,31 @@ fun MainScreen() {
     val callLogs = remember { mutableStateListOf<RealCallLogItem>() }
     var isLoading by remember { mutableStateOf(false) }
 
-    // 앱 실행 시 저장된 경로 및 템플릿 자동 로드
+    // 즐겨찾기(하트) 데이터 목록 상태
+    var favorites by remember { mutableStateOf(setOf<String>()) }
+
+    // 오디오 재생기 관련 상태 정의
+    var activePlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var currentPosition by remember { mutableStateOf(0) }
+    var duration by remember { mutableStateOf(0) }
+    var currentSpeed by remember { mutableStateOf(1.0f) }
+    var selectedCallLog by remember { mutableStateOf<RealCallLogItem?>(null) }
+
+    // 드래그 중 임시 상태 정의
+    var isDragging by remember { mutableStateOf(false) }
+    var dragPosition by remember { mutableStateOf(0f) }
+
+    // 쓸어내려 닫기(Swipe-to-Dismiss) 오프셋 상태 정의
+    var dragOffsetY by remember { mutableStateOf(0f) }
+
+    // 앱 실행 시 저장된 경로 및 템플릿, 즐겨찾기 자동 로드
     LaunchedEffect(Unit) {
         val sharedPref = context.getSharedPreferences("BCR_PREFS", Context.MODE_PRIVATE)
         
+        // 즐겨찾기 로드
+        favorites = sharedPref.getStringSet("FAVORITES", emptySet())?.toSet() ?: emptySet()
+
         // 이전에 저장했던 BCR 템플릿 로드 (없으면 기본값 적용)
         val savedTemplate = sharedPref.getString("BCR_TEMPLATE", defaultTemplate) ?: defaultTemplate
         currentTemplate = savedTemplate
@@ -114,6 +155,78 @@ fun MainScreen() {
                     isLoading = false
                 }
             }
+        }
+    }
+
+    // 재생 중 실시간 위치 추적용 코루틴 루프
+    LaunchedEffect(isPlaying) {
+        if (isPlaying) {
+            while (true) {
+                activePlayer?.let { player ->
+                    if (player.isPlaying) {
+                        currentPosition = player.currentPosition
+                    }
+                }
+                delay(200)
+            }
+        }
+    }
+
+    // 화면이 소멸할 때 미디어 플레이어 안전 릴리즈
+    DisposableEffect(Unit) {
+        onDispose {
+            activePlayer?.release()
+        }
+    }
+
+    // 즐겨찾기 등록/해제 토글 유틸
+    fun toggleFavorite(uri: String) {
+        val sharedPref = context.getSharedPreferences("BCR_PREFS", Context.MODE_PRIVATE)
+        val newFavs = if (favorites.contains(uri)) {
+            favorites - uri
+        } else {
+            favorites + uri
+        }
+        favorites = newFavs
+        sharedPref.edit {
+            putStringSet("FAVORITES", newFavs)
+        }
+    }
+
+    // 재생 속도 변경 실시간 동적 대입
+    fun changeSpeed(speed: Float) {
+        currentSpeed = speed
+        activePlayer?.let { player ->
+            try {
+                player.playbackParams = player.playbackParams.setSpeed(speed)
+            } catch (_: Exception) {
+                // 특정 구형 기기 등 속도 파라미터 적용 오류 대응
+            }
+        }
+    }
+
+    // 새 녹음 파일 재생 실행기
+    fun playAudio(item: RealCallLogItem) {
+        activePlayer?.release()
+        try {
+            val player = MediaPlayer().apply {
+                setDataSource(context, item.id.toUri())
+                prepare()
+                playbackParams = playbackParams.setSpeed(currentSpeed)
+                start()
+            }
+            player.setOnCompletionListener {
+                isPlaying = false
+                currentPosition = 0
+            }
+            activePlayer = player
+            isPlaying = true
+            duration = player.duration
+            currentPosition = 0
+            selectedCallLog = item
+            dragOffsetY = 0f // 오프셋 초기화
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
@@ -170,10 +283,9 @@ fun MainScreen() {
             )
         }
     ) { innerPadding ->
+        // 내비바 갭 해결을 위해 Parent Box가 전체 화면을 차지하도록 구조 설정
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
+            modifier = Modifier.fillMaxSize()
         ) {
             if (isLoading) {
                 // 로딩 프로그레스 바 표시
@@ -208,14 +320,296 @@ fun MainScreen() {
                     color = Color.Gray
                 )
             } else {
-                // 리스트 구현
+                // 플레이어가 열릴 시 가려짐 방지를 위해 contentPadding 자동 확장 처리
+                val bottomPaddingValue = if (selectedCallLog != null) 240.dp else innerPadding.calculateBottomPadding() + 16.dp
+                
+                // 리스트 구현 (내비바 갭이 발생하지 않도록 innerPadding을 LazyColumn 단독으로 바인딩)
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp, 
+                        top = innerPadding.calculateTopPadding() + 16.dp, 
+                        end = 16.dp, 
+                        bottom = bottomPaddingValue
+                    ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(callLogs) { log ->
-                        RealCallLogCard(item = log)
+                        RealCallLogCard(
+                            item = log,
+                            isFavorite = favorites.contains(log.id),
+                            onClick = { playAudio(log) }
+                        )
+                    }
+                }
+            }
+
+            // 하단 뮤직 플레이어 UI (사진 1 & 2 통합 완성)
+            selectedCallLog?.let { callLog ->
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .offset { IntOffset(0, dragOffsetY.roundToInt()) } // 쓸어내릴 때 동적으로 Y축 이동 오프셋 대입
+                        .wrapContentHeight(),
+                    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                    tonalElevation = 8.dp,
+                    shadowElevation = 16.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding() // 내비게이션 바 안전 패딩 적용 (배경은 뒤쪽으로 확장되고 컨텐츠만 이동)
+                            .padding(bottom = 16.dp, start = 16.dp, end = 16.dp)
+                    ) {
+                        // 1. 쓸어내리기 제스처 인식을 위한 가로 바 및 정보 묶음 영역
+                        // (패널의 맨 위부터 재생바 바로 윗부분까지 터치하고 쓸어내리면 닫히도록 바인딩)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pointerInput(Unit) {
+                                    detectDragGestures(
+                                        onDragStart = { dragOffsetY = 0f },
+                                        onDragEnd = {
+                                            if (dragOffsetY > 150f) { // 150픽셀 이상 쓸어내렸을 경우 플레이어 닫기
+                                                selectedCallLog = null
+                                                activePlayer?.release()
+                                                activePlayer = null
+                                                isPlaying = false
+                                            }
+                                            dragOffsetY = 0f
+                                        },
+                                        onDragCancel = {
+                                            dragOffsetY = 0f
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            // 아래 방향으로만 드래그 오프셋 허용
+                                            dragOffsetY = (dragOffsetY + dragAmount.y).coerceAtLeast(0f)
+                                        }
+                                    )
+                                }
+                        ) {
+                            // (1) 사진 2에 따른 최상단 터치 유도용 작은 가로바 아이콘
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(36.dp)
+                                        .height(4.dp)
+                                        .background(Color.Gray.copy(alpha = 0.4f), shape = RoundedCornerShape(2.dp))
+                                )
+                            }
+
+                            // (2) 이름, 전화번호 및 최상단 컨트롤 박스 (배속, 하트)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = callLog.name,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (callLog.phoneNumber.isNotEmpty()) {
+                                        Text(
+                                            text = callLog.phoneNumber,
+                                            fontSize = 14.sp,
+                                            color = Color.Gray
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    // 재생 배속 설정 버튼 (클릭 시 위쪽으로 팝업 배치되도록 드롭다운 구성)
+                                    var showSpeedMenu by remember { mutableStateOf(false) }
+                                    Box {
+                                        Surface(
+                                            onClick = { showSpeedMenu = true },
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, Color.Gray),
+                                            color = Color.Transparent
+                                        ) {
+                                            Text(
+                                                text = "${currentSpeed}x",
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = showSpeedMenu,
+                                            onDismissRequest = { showSpeedMenu = false }
+                                        ) {
+                                            listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
+                                                DropdownMenuItem(
+                                                    text = { Text("${speed}x") },
+                                                    onClick = {
+                                                        changeSpeed(speed)
+                                                        showSpeedMenu = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.width(12.dp))
+
+                                    // 하트(즐겨찾기) 토글 버튼
+                                    val isFav = favorites.contains(callLog.id)
+                                    IconButton(onClick = { toggleFavorite(callLog.id) }) {
+                                        Icon(
+                                            imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                            contentDescription = "즐겨찾기",
+                                            tint = if (isFav) Color(0xFFE53935) else Color.Gray,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2. 오디오 플레이어 진행 표시 바 및 시간 라벨
+                        val currentMs = if (isDragging) dragPosition.toInt() else currentPosition
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = formatTime(currentMs),
+                                fontSize = 12.sp,
+                                color = Color.Gray
+                            )
+                            Text(
+                                text = formatTime(duration),
+                                fontSize = 12.sp,
+                                color = Color.Gray
+                            )
+                        }
+
+                        Slider(
+                            value = if (isDragging) dragPosition else currentPosition.coerceIn(0, duration).toFloat(),
+                            onValueChange = { newValue ->
+                                isDragging = true
+                                dragPosition = newValue
+                            },
+                            onValueChangeFinished = {
+                                isDragging = false
+                                activePlayer?.seekTo(dragPosition.toInt())
+                                currentPosition = dragPosition.toInt()
+                            },
+                            valueRange = 0f..maxOf(1f, duration.toFloat()),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // 3. 최하단 플레이어 조작 컨트롤러 박스
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // (1) 파일 시작 부분 이동
+                            IconButton(onClick = {
+                                activePlayer?.seekTo(0)
+                                currentPosition = 0
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Default.FastRewind,
+                                    contentDescription = "처음으로",
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+
+                            // (2) 10초 뒤로 이동
+                            IconButton(onClick = {
+                                val target = maxOf(0, currentPosition - 10000)
+                                activePlayer?.seekTo(target)
+                                currentPosition = target
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Default.Replay10,
+                                    contentDescription = "10초 뒤로",
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+
+                            // (3) 일시정지 / 재생 버튼
+                            IconButton(onClick = {
+                                activePlayer?.let { player ->
+                                    if (player.isPlaying) {
+                                        player.pause()
+                                        isPlaying = false
+                                    } else {
+                                        player.start()
+                                        isPlaying = true
+                                    }
+                                }
+                            }) {
+                                Icon(
+                                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = "재생 일시정지",
+                                    modifier = Modifier.size(36.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            // (4) 10초 앞으로 이동
+                            IconButton(onClick = {
+                                val target = minOf(duration, currentPosition + 10000)
+                                activePlayer?.seekTo(target)
+                                currentPosition = target
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Default.Forward10,
+                                    contentDescription = "10초 앞으로",
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+
+                            // (5) Gemini 버튼 (4포인트 그라데이션 별표 스파클 렌더링)
+                            IconButton(onClick = { /* 추후 Gemini 연동 예정 */ }) {
+                                Canvas(modifier = Modifier.size(28.dp)) {
+                                    val cx = size.width / 2f
+                                    val cy = size.height / 2f
+                                    val w = size.width
+                                    val h = size.height
+                                    
+                                    val path = Path().apply {
+                                        moveTo(cx, 0f)
+                                        quadraticTo(cx, cy, w, cy)
+                                        quadraticTo(cx, cy, cx, h)
+                                        quadraticTo(cx, cy, 0f, cy)
+                                        quadraticTo(cx, cy, cx, 0f)
+                                        close()
+                                    }
+                                    drawPath(
+                                        path = path,
+                                        brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                                            colors = listOf(
+                                                Color(0xFF9C27B0), // 보라
+                                                Color(0xFFE91E63), // 핑크
+                                                Color(0xFFFF9800)  // 오렌지
+                                            )
+                                        )
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -294,7 +688,11 @@ fun MainScreen() {
  * 로딩 중 스크롤로 화면 밖으로 나가면 로딩 취소
  */
 @Composable
-fun RealCallLogCard(item: RealCallLogItem) {
+fun RealCallLogCard(
+    item: RealCallLogItem,
+    isFavorite: Boolean,
+    onClick: () -> Unit
+) {
     val context = LocalContext.current
     var audioDuration by remember(item.id) { mutableStateOf<String?>(null) }
 
@@ -305,67 +703,90 @@ fun RealCallLogCard(item: RealCallLogItem) {
         }
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { onClick() },
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
-            // 상단 행: 수발신 아이콘, 수신자 이름(미저장시 번호), 통화 날짜시각
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = if (item.isIncoming) Icons.AutoMirrored.Filled.CallReceived else Icons.AutoMirrored.Filled.CallMade,
-                    contentDescription = null,
-                    tint = if (item.isIncoming) Color(0xFF4CAF50) else Color(0xFF2196F3),
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = item.name,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = item.dateString,
-                    fontSize = 13.sp,
-                    color = Color.Gray
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            // 하단 행: 좌측 - 전화번호(이름 등록 시에만 표시), 우측 - 파일용량, 재생시간
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 28.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                    .padding(16.dp)
             ) {
-                Text(
-                    text = item.phoneNumber,
-                    fontSize = 14.sp,
-                    color = Color.Gray,
-                    modifier = Modifier.weight(1f)
-                )
-                
-                // 재생 시간(MM:SS) 데이터가 로드 완료되면 "용량, 00:00" 포맷으로 단일 행 표기
-                val displayText = if (audioDuration != null) {
-                    "${item.durationString}, $audioDuration"
-                } else {
-                    item.durationString
+                // 상단 행: 수발신 아이콘, 수신자 이름(미저장시 번호), 통화 날짜시각
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (item.isIncoming) Icons.AutoMirrored.Filled.CallReceived else Icons.AutoMirrored.Filled.CallMade,
+                        contentDescription = null,
+                        tint = if (item.isIncoming) Color(0xFF4CAF50) else Color(0xFF2196F3),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = item.name,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = item.dateString,
+                        fontSize = 13.sp,
+                        color = Color.Gray
+                    )
                 }
-                Text(
-                    text = displayText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Spacer(modifier = Modifier.height(4.dp))
+                // 하단 행: 좌측 - 전화번호(이름 등록 시에만 표시), 우측 - 파일용량, 재생시간
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 28.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Text(
+                        text = item.phoneNumber,
+                        fontSize = 14.sp,
+                        color = Color.Gray,
+                        modifier = Modifier.weight(1f)
+                    )
+                    
+                    // 재생 시간(MM:SS) 데이터가 로드 완료되면 "용량, 00:00" 포맷으로 단일 행 표기
+                    val displayText = if (audioDuration != null) {
+                        "${item.durationString}, $audioDuration"
+                    } else {
+                        item.durationString
+                    }
+                    Text(
+                        text = displayText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        // 즐겨찾기 상태일 시, 사진 2 디자인에 대응하여 카드 좌상단 코너에 삼각형 빨간 태그 렌더링
+        if (isFavorite) {
+            Canvas(
+                modifier = Modifier
+                    .size(24.dp)
+                    .align(Alignment.TopStart)
+                    .clip(RoundedCornerShape(12.dp))
+            ) {
+                val path = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                drawPath(path, Color(0xFFE53935))
             }
         }
     }
@@ -403,6 +824,17 @@ private fun getAudioDuration(context: Context, uriString: String): String? {
         }
     }
     return null
+}
+
+/**
+ * [formatTime]
+ * 밀리초(ms) 데이터를 보기 좋은 재생 타임 레이블(M:SS) 포맷으로 변환해주는 헬퍼 메서드
+ */
+private fun formatTime(ms: Int): String {
+    val totalSeconds = ms / 1000
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
 }
 
 /**
@@ -566,7 +998,7 @@ private fun loadBcrAudioFilesFaster(context: Context, treeUri: Uri, template: St
         if (bytes <= 0) return "0 B"
         val units = arrayOf("B", "KB", "MB", "GB")
         val digitGroups = (log10(bytes.toDouble()) / log10(1024.0)).toInt()
-        return String.format(Locale.getDefault(), "%.1f %s", bytes / 1024.0.pow(digitGroups.toDouble()), units[digitGroups])
+        return String.format(Locale.getDefault(), "%.1f %s", bytes / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
     }
 
     try {
