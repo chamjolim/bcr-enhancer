@@ -741,20 +741,36 @@ fun RealCallLogCard(
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                // 하단 행: 좌측 - 전화번호(이름 등록 시에만 표시), 우측 - 파일용량, 재생시간
+                // 하단 행: 좌측 - 즐겨찾기 하트 아이콘(있을 시) 및 전화번호, 우측 - 파일용량, 재생시간
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 28.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = item.phoneNumber,
-                        fontSize = 14.sp,
-                        color = Color.Gray,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 수발신 아이콘과 정확히 가로 세로 정렬(20dp)을 맞추어 아래에 하트 아이콘 표시
+                        if (isFavorite) {
+                            Icon(
+                                imageVector = Icons.Default.Favorite,
+                                contentDescription = "즐겨찾기",
+                                tint = Color(0xFFE53935),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.size(20.dp))
+                        }
+                        
+                        Spacer(modifier = Modifier.width(8.dp))
+                        
+                        Text(
+                            text = item.phoneNumber,
+                            fontSize = 14.sp,
+                            color = Color.Gray
+                        )
+                    }
                     
                     // 재생 시간(MM:SS) 데이터가 로드 완료되면 "용량, 00:00" 포맷으로 단일 행 표기
                     val displayText = if (audioDuration != null) {
@@ -769,24 +785,6 @@ fun RealCallLogCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-            }
-        }
-
-        // 즐겨찾기 상태일 시, 사진 2 디자인에 대응하여 카드 좌상단 코너에 삼각형 빨간 태그 렌더링
-        if (isFavorite) {
-            Canvas(
-                modifier = Modifier
-                    .size(24.dp)
-                    .align(Alignment.TopStart)
-                    .clip(RoundedCornerShape(12.dp))
-            ) {
-                val path = Path().apply {
-                    moveTo(0f, 0f)
-                    lineTo(size.width, 0f)
-                    lineTo(0f, size.height)
-                    close()
-                }
-                drawPath(path, Color(0xFFE53935))
             }
         }
     }
@@ -998,7 +996,7 @@ private fun loadBcrAudioFilesFaster(context: Context, treeUri: Uri, template: St
         if (bytes <= 0) return "0 B"
         val units = arrayOf("B", "KB", "MB", "GB")
         val digitGroups = (log10(bytes.toDouble()) / log10(1024.0)).toInt()
-        return String.format(Locale.getDefault(), "%.1f %s", bytes / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
+        return String.format(Locale.getDefault(), "%.1f %s", bytes / 1024.0.pow(digitGroups.toDouble()), units[digitGroups])
     }
 
     try {
