@@ -14,8 +14,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +35,8 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -60,6 +63,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -99,7 +103,7 @@ class MainActivity : ComponentActivity() {
  * 메인 뷰
  * 상태 관리, 템플릿 저장 기능, SAF 폴더 브라우저와의 연동을 처리합니다.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MainScreen() {
     val context = LocalContext.current
@@ -128,6 +132,11 @@ fun MainScreen() {
     var filterOnlyFavorites by remember { mutableStateOf(false) }
     val showFilterDialogState = remember { mutableStateOf(false) }
 
+    // 다중 선택 모드 관련 상태 정의
+    val selectedItemIds = remember { mutableStateListOf<String>() }
+    val isSelectionMode = selectedItemIds.isNotEmpty()
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+
     // 오디오 재생기 관련 상태 정의
     var activePlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -143,8 +152,14 @@ fun MainScreen() {
     // 쓸어내려 닫기(Swipe-to-Dismiss) 오프셋 상태 정의
     var dragOffsetY by remember { mutableStateOf(0f) }
 
-    // 하단 재생 패널이 열려있는 상태에서 안드로이드 뒤로가기 버튼을 누르면 패널이 들어가도록 구현
-    if (selectedCallLog != null) {
+    // 뒤로가기 동작 분기 처리
+    if (isSelectionMode) {
+        // 1순위: 선택 모드일 때 뒤로가기 시 선택 해제
+        BackHandler {
+            selectedItemIds.clear()
+        }
+    } else if (selectedCallLog != null) {
+        // 2순위: 하단 재생 패널이 열려있을 때 뒤로가기 시 패널 닫기
         BackHandler {
             selectedCallLog = null
             activePlayer?.release()
@@ -212,6 +227,26 @@ fun MainScreen() {
                 true
             }
         }
+    }
+
+    // 파일 공유 로직 수행 함수
+    fun shareSelectedFiles(urisToShare: List<String>) {
+        if (urisToShare.isEmpty()) return
+        val uris = ArrayList(urisToShare.map { Uri.parse(it) })
+        val intent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "audio/*"
+                putExtra(Intent.EXTRA_STREAM, uris[0])
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "audio/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        context.startActivity(Intent.createChooser(intent, "녹음 파일 공유"))
     }
 
     // 앱 실행 시 저장된 경로 및 템플릿, 즐겨찾기 자동 로드
@@ -349,15 +384,30 @@ fun MainScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("BCR Enhancer", fontWeight = FontWeight.Bold) },
-                actions = {
-                    // 검색 필터 설정 아이콘
-                    IconButton(onClick = { showFilterDialogState.value = true }) {
-                        Icon(Icons.Default.FilterList, contentDescription = "검색 필터")
+                title = {
+                    if (isSelectionMode) {
+                        Text("${selectedItemIds.size}개 파일 선택됨", fontWeight = FontWeight.Bold)
+                    } else {
+                        Text("BCR Enhancer", fontWeight = FontWeight.Bold)
                     }
-                    // 단일 설정 아이콘으로 통합 (폴더 및 템플릿 커스텀)
-                    IconButton(onClick = { showSettingsDialogState.value = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "설정")
+                },
+                actions = {
+                    if (isSelectionMode) {
+                        // 선택 모드 시: 공유 및 삭제 버튼 표시
+                        IconButton(onClick = { shareSelectedFiles(selectedItemIds.toList()) }) {
+                            Icon(Icons.Default.Share, contentDescription = "공유")
+                        }
+                        IconButton(onClick = { showDeleteConfirmDialog = true }) {
+                            Icon(Icons.Default.Delete, contentDescription = "삭제")
+                        }
+                    } else {
+                        // 일반 모드 시: 검색 필터 및 설정 버튼 표시
+                        IconButton(onClick = { showFilterDialogState.value = true }) {
+                            Icon(Icons.Default.FilterList, contentDescription = "검색 필터")
+                        }
+                        IconButton(onClick = { showSettingsDialogState.value = true }) {
+                            Icon(Icons.Default.Settings, contentDescription = "설정")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -419,10 +469,32 @@ fun MainScreen() {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(filteredCallLogs) { log ->
+                        val isSelected = selectedItemIds.contains(log.id)
                         RealCallLogCard(
                             item = log,
                             isFavorite = favorites.contains(log.id),
-                            onClick = { playAudio(log) }
+                            isSelected = isSelected,
+                            onClick = {
+                                if (isSelectionMode) {
+                                    // 선택 모드일 시 토글 처리 (0개가 될 시 자동 탈출)
+                                    if (isSelected) {
+                                        selectedItemIds.remove(log.id)
+                                    } else {
+                                        selectedItemIds.add(log.id)
+                                    }
+                                } else {
+                                    // 일반 모드일 시 오디오 재생
+                                    playAudio(log)
+                                }
+                            },
+                            onLongClick = {
+                                // 꾹 누를 시 선택 모드 진입 및 해당 파일 선택 토글
+                                if (isSelected) {
+                                    selectedItemIds.remove(log.id)
+                                } else {
+                                    selectedItemIds.add(log.id)
+                                }
+                            }
                         )
                     }
                 }
@@ -961,6 +1033,50 @@ fun MainScreen() {
             }
         )
     }
+
+    // 영구 삭제 재컨펌 팝업
+    if (showDeleteConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            title = { Text("녹음 파일 영구 삭제", fontWeight = FontWeight.Bold) },
+            text = { Text("선택한 ${selectedItemIds.size}개의 녹음 파일을 영구적으로 삭제하시겠습니까? 삭제 후에는 복구할 수 없습니다.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirmDialog = false
+                        isLoading = true
+                        coroutineScope.launch(Dispatchers.IO) {
+                            selectedItemIds.forEach { uriStr ->
+                                try {
+                                    DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(uriStr))
+                                } catch (_: Exception) {
+                                    // 무시
+                                }
+                            }
+                            // 파일 리스트 즉시 리로드 및 선택 해제
+                            folderUri?.let { uri ->
+                                val logs = loadBcrAudioFilesFaster(context, uri, currentTemplate)
+                                withContext(Dispatchers.Main) {
+                                    callLogs.clear()
+                                    callLogs.addAll(logs)
+                                    selectedItemIds.clear()
+                                    isLoading = false
+                                }
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("삭제")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                    Text("취소")
+                }
+            }
+        )
+    }
 }
 
 /**
@@ -969,11 +1085,14 @@ fun MainScreen() {
  * 오디오 재생시간 로딩 : 화면에 표시되는 순간 비동기 스레드로 로딩 (Lazy Loading)
  * 로딩 중 스크롤로 화면 밖으로 나가면 로딩 취소
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RealCallLogCard(
     item: RealCallLogItem,
     isFavorite: Boolean,
-    onClick: () -> Unit
+    isSelected: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var audioDuration by remember(item.id) { mutableStateOf<String?>(null) }
@@ -990,7 +1109,20 @@ fun RealCallLogCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { onClick() },
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                ),
+            colors = if (isSelected) {
+                CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            } else {
+                CardDefaults.cardColors()
+            },
+            border = if (isSelected) {
+                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            } else {
+                null
+            },
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Column(
@@ -1278,7 +1410,7 @@ private fun loadBcrAudioFilesFaster(context: Context, treeUri: Uri, template: St
         if (bytes <= 0) return "0 B"
         val units = arrayOf("B", "KB", "MB", "GB")
         val digitGroups = (log10(bytes.toDouble()) / log10(1024.0)).toInt()
-        return String.format(Locale.getDefault(), "%.1f %s", bytes / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
+        return String.format(Locale.getDefault(), "%.1f %s", bytes / 1024.0.pow(digitGroups.toDouble()), units[digitGroups])
     }
 
     try {
