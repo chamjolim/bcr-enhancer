@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,6 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,7 +60,6 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.log10
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -106,7 +110,7 @@ fun MainScreen() {
     var currentTemplate by remember { mutableStateOf(defaultTemplate) }
     
     // 컴파일러의 'Assigned value is never read' 경고 방지를 위해 State 객체 직접 조작 방식으로 변경
-    val showTemplateDialogState = remember { mutableStateOf(false) }
+    val showSettingsDialogState = remember { mutableStateOf(false) }
 
     var folderUri by remember { mutableStateOf<Uri?>(null) }
     val callLogs = remember { mutableStateListOf<RealCallLogItem>() }
@@ -114,6 +118,15 @@ fun MainScreen() {
 
     // 즐겨찾기(하트) 데이터 목록 상태
     var favorites by remember { mutableStateOf(setOf<String>()) }
+
+    // 검색 필터 상태 정의
+    var filterNameQuery by remember { mutableStateOf("") }
+    var filterPhoneQuery by remember { mutableStateOf("") }
+    var filterStartDate by remember { mutableStateOf("") }
+    var filterEndDate by remember { mutableStateOf("") }
+    var filterDirection by remember { mutableStateOf("ALL") }
+    var filterOnlyFavorites by remember { mutableStateOf(false) }
+    val showFilterDialogState = remember { mutableStateOf(false) }
 
     // 오디오 재생기 관련 상태 정의
     var activePlayer by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -129,6 +142,77 @@ fun MainScreen() {
 
     // 쓸어내려 닫기(Swipe-to-Dismiss) 오프셋 상태 정의
     var dragOffsetY by remember { mutableStateOf(0f) }
+
+    // 하단 재생 패널이 열려있는 상태에서 안드로이드 뒤로가기 버튼을 누르면 패널이 들어가도록 구현
+    if (selectedCallLog != null) {
+        BackHandler {
+            selectedCallLog = null
+            activePlayer?.release()
+            activePlayer = null
+            isPlaying = false
+        }
+    }
+
+    // 라이프사이클 이벤트 감지: 홈 버튼 등으로 앱 이탈 시 플레이어 일시정지 처리
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                activePlayer?.let { player ->
+                    if (player.isPlaying) {
+                        player.pause()
+                        isPlaying = false
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // 실시간 인메모리 필터링 알고리즘 (초고속 연산)
+    val filteredCallLogs by remember {
+        derivedStateOf {
+            callLogs.filter { log ->
+                // 1. 이름 검색 필터링 (대소문자 무시 부분 일치)
+                if (filterNameQuery.isNotEmpty() && !log.name.contains(filterNameQuery, ignoreCase = true)) {
+                    return@filter false
+                }
+                // 2. 전화번호 검색 필터링 (이름 없는 사용자의 경우 이름 칸에 들어간 전화번호도 검색 대상에 포함)
+                if (filterPhoneQuery.isNotEmpty()) {
+                    val actualPhone = log.phoneNumber.ifEmpty { log.name }
+                    if (!actualPhone.contains(filterPhoneQuery)) {
+                        return@filter false
+                    }
+                }
+                // 3. 즐겨찾기(하트) 항목만 검색 필터링
+                if (filterOnlyFavorites && !favorites.contains(log.id)) {
+                    return@filter false
+                }
+                // 4. 수신/발신 방향 검색 필터링
+                if (filterDirection != "ALL") {
+                    val isIncomingFilter = filterDirection == "IN"
+                    if (log.isIncoming != isIncomingFilter) {
+                        return@filter false
+                    }
+                }
+                // 5. 날짜 검색 필터링 (log.dateString은 "yyyy-MM-dd HH:mm" 형태이므로 yyyy-MM-dd 기준으로 필터링)
+                if (filterStartDate.isNotEmpty() || filterEndDate.isNotEmpty()) {
+                    val logDateOnly = log.dateString.substringBefore(" ") // "yyyy-MM-dd"
+                    
+                    if (filterStartDate.isNotEmpty() && logDateOnly < filterStartDate) {
+                        return@filter false
+                    }
+                    if (filterEndDate.isNotEmpty() && logDateOnly > filterEndDate) {
+                        return@filter false
+                    }
+                }
+                true
+            }
+        }
+    }
 
     // 앱 실행 시 저장된 경로 및 템플릿, 즐겨찾기 자동 로드
     LaunchedEffect(Unit) {
@@ -267,13 +351,13 @@ fun MainScreen() {
             TopAppBar(
                 title = { Text("BCR Enhancer", fontWeight = FontWeight.Bold) },
                 actions = {
-                    // 설정버튼(톱니, 나중에 재구성예정)
-                    IconButton(onClick = { showTemplateDialogState.value = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "템플릿 설정")
+                    // 검색 필터 설정 아이콘
+                    IconButton(onClick = { showFilterDialogState.value = true }) {
+                        Icon(Icons.Default.FilterList, contentDescription = "검색 필터")
                     }
-                    // 폴더설정 버튼, 재구성예정
-                    IconButton(onClick = { folderPickerLauncher.launch(null) }) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = "폴더 변경")
+                    // 단일 설정 아이콘으로 통합 (폴더 및 템플릿 커스텀)
+                    IconButton(onClick = { showSettingsDialogState.value = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "설정")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -312,10 +396,10 @@ fun MainScreen() {
                         Text("폴더 선택하기")
                     }
                 }
-            } else if (callLogs.isEmpty()) {
-                // 일치하는 BCR 오디오 녹음 파일이 없을 때
+            } else if (filteredCallLogs.isEmpty()) {
+                // 검색된 녹음 파일이 없을 때
                 Text(
-                    text = "선택한 폴더에 일치하는 BCR 녹음 파일이 없습니다.",
+                    text = "일치하는 녹음 파일이 없습니다.",
                     modifier = Modifier.align(Alignment.Center),
                     color = Color.Gray
                 )
@@ -334,7 +418,7 @@ fun MainScreen() {
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(callLogs) { log ->
+                    items(filteredCallLogs) { log ->
                         RealCallLogCard(
                             item = log,
                             isFavorite = favorites.contains(log.id),
@@ -616,35 +700,89 @@ fun MainScreen() {
         }
     }
 
-    // BCR 파일명 템플릿 입력창
-    if (showTemplateDialogState.value) {
+    // 통합 설정 관리용 모달 창
+    if (showSettingsDialogState.value) {
         var tempInput by remember { mutableStateOf(currentTemplate) }
+        val readablePath = folderUri?.lastPathSegment?.substringAfterLast(":") ?: "지정되지 않음"
+
         AlertDialog(
-            onDismissRequest = { showTemplateDialogState.value = false },
-            title = { Text("BCR 파일명 템플릿 설정") },
+            onDismissRequest = { showSettingsDialogState.value = false },
+            title = { Text("BCR Enhancer 설정", fontWeight = FontWeight.Bold) },
             text = {
-                Column {
-                    Text(
-                        text = "BCR 앱의 [파일명 템플릿] 설정을 그대로 복사해서 입력해 주세요.",
-                        fontSize = 14.sp,
-                        color = Color.Gray
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // (1) 저장 폴더 관리 섹션
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "녹음 파일 저장 폴더",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = readablePath,
+                                fontSize = 14.sp,
+                                color = Color.Gray,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = { 
+                                    folderPickerLauncher.launch(null)
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("폴더 변경", fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    // 안전하고 호환성 높은 경계선 구분선
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color.LightGray.copy(alpha = 0.5f))
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = tempInput,
-                        onValueChange = { tempInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("파일명 템플릿") },
-                        singleLine = false,
-                        maxLines = 3
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "기본값: {date}[_{direction}|][_sim{sim_slot}|][_{phone_number}|][_[{contact_name}|{caller_name}|{call_log_name}]|]",
-                        fontSize = 11.sp,
-                        color = Color.Gray,
-                        lineHeight = 16.sp
-                    )
+
+                    // (2) 파일명 템플릿 커스텀 섹션
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "파일명 템플릿 설정",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "BCR 앱의 [파일명 템플릿] 설정을 그대로 복사해서 입력해 주세요.",
+                            fontSize = 12.sp,
+                            color = Color.Gray
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = tempInput,
+                            onValueChange = { tempInput = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = false,
+                            maxLines = 3
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "기본값: {date}[_{direction}|][_sim{sim_slot}|][_{phone_number}|][_[{contact_name}|{caller_name}|{call_log_name}]|]",
+                            fontSize = 11.sp,
+                            color = Color.Gray,
+                            lineHeight = 16.sp
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -654,7 +792,7 @@ fun MainScreen() {
                     context.getSharedPreferences("BCR_PREFS", Context.MODE_PRIVATE).edit {
                         putString("BCR_TEMPLATE", tempInput)
                     }
-                    showTemplateDialogState.value = false
+                    showSettingsDialogState.value = false
 
                     // 템플릿 변경 후 즉시 데이터를 다시 분석하여 동적 갱신
                     folderUri?.let { uri ->
@@ -673,8 +811,152 @@ fun MainScreen() {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showTemplateDialogState.value = false }) {
+                TextButton(onClick = { showSettingsDialogState.value = false }) {
                     Text("취소")
+                }
+            }
+        )
+    }
+
+    // 다목적 검색 필터 모달 창
+    if (showFilterDialogState.value) {
+        var tempName by remember { mutableStateOf(filterNameQuery) }
+        var tempPhone by remember { mutableStateOf(filterPhoneQuery) }
+        var tempStart by remember { mutableStateOf(filterStartDate) }
+        var tempEnd by remember { mutableStateOf(filterEndDate) }
+        var tempDirection by remember { mutableStateOf(filterDirection) }
+        var tempFavOnly by remember { mutableStateOf(filterOnlyFavorites) }
+
+        AlertDialog(
+            onDismissRequest = { showFilterDialogState.value = false },
+            title = { Text("녹음 파일 검색 필터", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // 1. 이름 검색 필드
+                    OutlinedTextField(
+                        value = tempName,
+                        onValueChange = { tempName = it },
+                        label = { Text("이름으로 검색") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    // 2. 전화번호 검색 필드
+                    OutlinedTextField(
+                        value = tempPhone,
+                        onValueChange = { tempPhone = it },
+                        label = { Text("전화번호로 검색") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    // 3. 날짜 범위 검색 필드 (yyyy-MM-dd)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = tempStart,
+                            onValueChange = { tempStart = it },
+                            label = { Text("시작일 (YYYY-MM-DD)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = tempEnd,
+                            onValueChange = { tempEnd = it },
+                            label = { Text("종료일 (YYYY-MM-DD)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                    }
+
+                    // 4. 수신/발신 방향 선택 버튼 그룹 (M3 스타일)
+                    Column {
+                        Text(
+                            text = "통화 구분",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf("ALL" to "전체", "IN" to "수신", "OUT" to "발신").forEach { (code, label) ->
+                                OutlinedButton(
+                                    onClick = { tempDirection = code },
+                                    colors = if (tempDirection == code) {
+                                        ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    } else {
+                                        ButtonDefaults.outlinedButtonColors()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(label, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    // 5. 즐겨찾기 스위치 섹션
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("즐겨찾기(하트) 항목만 검색", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Switch(
+                            checked = tempFavOnly,
+                            onCheckedChange = { tempFavOnly = it }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // 왼쪽의 필터 초기화 버튼
+                    TextButton(
+                        onClick = {
+                            tempName = ""
+                            tempPhone = ""
+                            tempStart = ""
+                            tempEnd = ""
+                            tempDirection = "ALL"
+                            tempFavOnly = false
+                        }
+                    ) {
+                        Text("필터 초기화", color = MaterialTheme.colorScheme.error)
+                    }
+
+                    Row {
+                        TextButton(onClick = { showFilterDialogState.value = false }) {
+                            Text("취소")
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Button(onClick = {
+                            filterNameQuery = tempName
+                            filterPhoneQuery = tempPhone
+                            filterStartDate = tempStart
+                            filterEndDate = tempEnd
+                            filterDirection = tempDirection
+                            filterOnlyFavorites = tempFavOnly
+                            showFilterDialogState.value = false
+                        }) {
+                            Text("적용")
+                        }
+                    }
                 }
             }
         )
@@ -826,7 +1108,7 @@ private fun getAudioDuration(context: Context, uriString: String): String? {
 
 /**
  * [formatTime]
- * 밀리초(ms) 데이터를 보기 좋은 재생 타임 레이블(M:SS) 포맷으로 변환해주는 헬퍼 메서드
+ * Milliseconds to MM:SS string
  */
 private fun formatTime(ms: Int): String {
     val totalSeconds = ms / 1000
@@ -996,7 +1278,7 @@ private fun loadBcrAudioFilesFaster(context: Context, treeUri: Uri, template: St
         if (bytes <= 0) return "0 B"
         val units = arrayOf("B", "KB", "MB", "GB")
         val digitGroups = (log10(bytes.toDouble()) / log10(1024.0)).toInt()
-        return String.format(Locale.getDefault(), "%.1f %s", bytes / 1024.0.pow(digitGroups.toDouble()), units[digitGroups])
+        return String.format(Locale.getDefault(), "%.1f %s", bytes / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
     }
 
     try {
