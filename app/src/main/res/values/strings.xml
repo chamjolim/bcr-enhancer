@@ -1,3 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">BCREnhancer</string>
+    <string name="app_name">BCR Enhancer</string>
+
+    <!-- Common -->
+    <string name="common_save">Save</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_close">Close</string>
+    <string name="common_back">Back</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_share">Share</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_apply">Apply</string>
+    <string name="common_settings">Settings</string>
+    <string name="common_open_settings">Open Settings</string>
+    <string name="common_favorite">Favorite</string>
+    <string name="hidden_number">Hidden Number</string>
+
+    <!-- Main Screen -->
+    <string name="main_selected_count">%d selected</string>
+    <string name="main_filter_desc">Search filter</string>
+    <string name="main_select_folder_prompt">Please select your BCR audio recording folder.</string>
+    <string name="main_select_folder_button">Select Folder</string>
+    <string name="main_no_matching_files">No matching recordings found.</string>
+    <string name="main_share_chooser_title">Share Recording</string>
+
+    <!-- Player Panel -->
+    <string name="player_restart">Restart</string>
+    <string name="player_rewind_10">Rewind 10s</string>
+    <string name="player_play_pause">Play / Pause</string>
+    <string name="player_forward_10">Forward 10s</string>
+    <string name="player_ai_transcript">AI Transcript</string>
+
+    <!-- Filter & Delete Dialogs -->
+    <string name="filter_dialog_title">Search Recordings</string>
+    <string name="filter_name_label">Search by name</string>
+    <string name="filter_phone_label">Search by phone number</string>
+    <string name="filter_start_date_label">Start (YYYY-MM-DD)</string>
+    <string name="filter_end_date_label">End (YYYY-MM-DD)</string>
+    <string name="filter_direction_label">Call type</string>
+    <string name="filter_direction_all">All</string>
+    <string name="filter_direction_in">Incoming</string>
+    <string name="filter_direction_out">Outgoing</string>
+    <string name="filter_favorites_only">Favorites only</string>
+    <string name="filter_reset">Reset</string>
+
+    <string name="delete_dialog_title">Delete Recordings Permanently</string>
+    <string name="delete_dialog_message">Are you sure you want to permanently delete %d selected recording(s)? This cannot be undone.</string>
+
+    <!-- Theme Modes -->
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+
+    <!-- Languages -->
+    <string name="language_system">System</string>
+    <string name="language_english">English</string>
+    <string name="language_korean">한국어</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_saved_toast">Settings saved.</string>
+    <string name="settings_folder_section">Recording Folder</string>
+    <string name="settings_folder_not_set">Not set</string>
+    <string name="settings_folder_change">Change</string>
+
+    <string name="settings_template_section">Filename Template</string>
+    <string name="settings_template_restore_default">Restore Default</string>
+    <string name="settings_template_description">Paste the exact [Filename template] from your BCR app settings.</string>
+    <string name="settings_template_default_hint">Default: %1$s</string>
+
+    <string name="settings_language_section">Language</string>
+    <string name="settings_language_description">Choose the app display language. Changes apply immediately.</string>
+
+    <string name="settings_dark_mode_section">Dark Mode</string>
+    <string name="settings_dark_mode_description">Choose the app theme. Changes apply immediately.</string>
+
+    <string name="settings_byok_section">BYOK (Gemini AI)</string>
+    <string name="settings_byok_get_key">Get API Key</string>
+    <string name="settings_byok_privacy_note">Your API key is encrypted with Android Keystore and excluded from cloud backups. For sensitive call privacy, a billing-enabled (Paid Tier) key is recommended.</string>
+    <string name="settings_byok_api_key_label">Gemini API Key</string>
+    <string name="settings_byok_hide_key">Hide key</string>
+    <string name="settings_byok_show_key">Show key</string>
+    <string name="settings_byok_model_label">Gemini Model</string>
+    <string name="settings_byok_preset_lite">Cheapest Latest (Lite)</string>
+    <string name="settings_byok_preset_flash">Balanced Latest (Flash)</string>
+    <string name="settings_byok_model_hint">Keeping the default (%1$s) automatically uses the latest low-cost model without updating the app.</string>
+    <string name="settings_byok_test_connection">Test Connection</string>
+    <string name="settings_byok_testing">Testing…</string>
+    <string name="settings_byok_test_success">Connected: %1$s</string>
+    <string name="settings_byok_remove_key">Remove API Key</string>
+    <string name="settings_byok_removed_toast">API key removed.</string>
+
+    <!-- AI Transcript Screen -->
+    <string name="ai_copy_transcript_desc">Copy transcript</string>
+    <string name="ai_copied_toast">Full transcript copied to clipboard.</string>
+    <string name="ai_clipboard_label">Call Transcript</string>
+    <string name="ai_retranscribe_desc">Re-transcribe</string>
+    <string name="ai_retranscribe_title">Re-transcribe Audio</string>
+    <string name="ai_retranscribe_message">Re-upload this recording to Gemini and generate a new transcript. The existing transcript and Q&amp;A history will be replaced.</string>
+    <string name="ai_retranscribe_confirm">Re-transcribe</string>
+
+    <string name="ai_summary_title">AI Call Summary</string>
+    <string name="ai_dialogue_header">Conversation (%d)</string>
+    <string name="ai_dialogue_tap_hint">Tap a bubble to jump to timestamp</string>
+    <string name="ai_empty_segments">No conversation segments were extracted.</string>
+    <string name="ai_followup_header">Ask AI Follow-up Questions</string>
+    <string name="ai_clear_chat">Clear Chat</string>
+    <string name="ai_asking_indicator">Generating answer from transcript…</string>
+    <string name="ai_input_placeholder">e.g. What was the account number?</string>
+    <string name="ai_send_desc">Send question</string>
+    <string name="ai_sender_you">You</string>
+    <string name="ai_sender_gemini">Gemini</string>
+
+    <string name="ai_quick_q_1">Extract account or phone numbers</string>
+    <string name="ai_quick_q_2">Summarize meeting time &amp; location</string>
+    <string name="ai_quick_q_3">List action items</string>
+
+    <string name="ai_missing_key_title">Gemini API Key Required</string>
+    <string name="ai_missing_key_desc">Enter your own Google AI Studio API key to transcribe call recordings into structured conversations, summaries, and follow-up Q&amp;A.</string>
+    <string name="ai_missing_key_button">Enter API Key in Settings</string>
+
+    <string name="ai_progress_preparing_initial">Preparing…</string>
+    <string name="ai_progress_privacy_notice">The uploaded audio file is immediately deleted from Gemini servers once transcription finishes.</string>
+    <string name="ai_error_title">AI Analysis Failed</string>
+
+    <!-- Gemini Service Status & Errors -->
+    <string name="gemini_status_preparing">Preparing audio file…</string>
+    <string name="gemini_status_uploading">Uploading audio to Gemini…</string>
+    <string name="gemini_status_processing">Waiting for Gemini to process audio…</string>
+    <string name="gemini_status_transcribing">Analyzing and transcribing call…</string>
+
+    <string name="gemini_error_enter_api_key">Please enter an API key.</string>
+    <string name="gemini_error_missing_api_key">Gemini API key is not configured.</string>
+    <string name="gemini_error_network">Network error: %1$s</string>
+    <string name="gemini_error_network_fallback">Connection failed.</string>
+    <string name="gemini_error_read_audio">Unable to read the audio file. Please check folder permissions.</string>
+    <string name="gemini_error_empty_audio">The recording file is empty.</string>
+    <string name="gemini_error_transcribe_generic">An error occurred during transcription: %1$s</string>
+    <string name="gemini_error_question_generic">An error occurred while answering: %1$s</string>
+    <string name="gemini_error_unknown">Unknown error</string>
+    <string name="gemini_error_upload_start">Failed to start file upload session</string>
+    <string name="gemini_error_upload_url_missing">Did not receive an upload URL.</string>
+    <string name="gemini_error_upload_failed">Failed to upload audio file</string>
+    <string name="gemini_error_upload_parse">Failed to parse uploaded file metadata.</string>
+    <string name="gemini_error_file_status">Failed to check file status</string>
+    <string name="gemini_error_file_processing_failed">Gemini server failed to process the audio file.</string>
+    <string name="gemini_error_file_processing_timeout">Timed out waiting for audio file processing.</string>
+    <string name="gemini_error_transcription_request">Transcription request failed</string>
+    <string name="gemini_error_request_failed">Request failed</string>
+    <string name="gemini_error_empty_response">AI response is empty.</string>
+    <string name="gemini_error_blocked_safety">Blocked by safety filter (%1$s).</string>
+    <string name="gemini_error_no_candidates">No response candidates returned by AI.</string>
+    <string name="gemini_error_no_text">Could not find text in AI response.</string>
+    <string name="gemini_error_blank_text">AI returned an empty response.</string>
+    <string name="gemini_error_invalid_api_key">API key is invalid or unauthorized. Please check your Gemini API key in Settings.</string>
+    <string name="gemini_error_model_not_found">Model not found (%1$s). Please check the model name in Settings.</string>
+    <string name="gemini_error_quota_exceeded">API rate limit / quota exceeded. Please try again later.</string>
+
+    <string name="call_direction_incoming">Incoming</string>
+    <string name="call_direction_outgoing">Outgoing</string>
+    <string name="default_speaker_label">Speaker</string>
+    <string name="export_summary_header">[Call Summary]</string>
+    <string name="export_transcript_header">[Full Transcript]</string>
 </resources>

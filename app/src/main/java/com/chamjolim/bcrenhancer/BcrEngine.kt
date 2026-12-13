@@ -5,8 +5,11 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.text.SimpleDateFormat
 import java.util.*
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.log10
 import kotlin.math.pow
 
@@ -266,9 +269,10 @@ fun loadBcrAudioFilesFaster(context: Context, treeUri: Uri, template: String): L
 
                     // 연락처 등록 이름 유무 분별
                     // 등록 안돼있으면 전화번호로 대신 표시, 원래 전화번호 자리는 공백
+                    val hiddenNumberLabel = context.getString(R.string.hidden_number)
                     val hasName = namePart.isNotEmpty()
-                    val extractedName = if (hasName) namePart else phonePart.ifEmpty { "번호 숨김" }
-                    val extractedPhone = if (hasName) phonePart.ifEmpty { "번호 숨김" } else ""
+                    val extractedName = if (hasName) namePart else phonePart.ifEmpty { hiddenNumberLabel }
+                    val extractedPhone = if (hasName) phonePart.ifEmpty { hiddenNumberLabel } else ""
 
                     // 데이터 크기 문자열 변환
                     val sizeStr = formatFileSize(audio.fileSize)
@@ -295,6 +299,35 @@ fun loadBcrAudioFilesFaster(context: Context, treeUri: Uri, template: String): L
         e.printStackTrace()
     }
     return resultList
+}
+
+private val audioDurationCache = ConcurrentHashMap<String, String>()
+private val durationLoadSemaphore = Semaphore(permits = 3)
+
+fun getCachedAudioDuration(uriString: String): String? = audioDurationCache[uriString]
+
+fun clearAudioDurationCache(uriString: String? = null) {
+    if (uriString == null) {
+        audioDurationCache.clear()
+    } else {
+        audioDurationCache.remove(uriString)
+    }
+}
+
+/**
+ * [getAudioDurationCached]
+ * 메모리 캐시 및 동시 I/O 제한(Semaphore)을 적용해 스크롤 시 버벅임 없이 재생 시간을 조회합니다.
+ */
+suspend fun getAudioDurationCached(context: Context, uriString: String): String? {
+    audioDurationCache[uriString]?.let { return it }
+    return durationLoadSemaphore.withPermit {
+        audioDurationCache[uriString]?.let { return@withPermit it }
+        val duration = getAudioDuration(context, uriString)
+        if (duration != null) {
+            audioDurationCache[uriString] = duration
+        }
+        duration
+    }
 }
 
 /**

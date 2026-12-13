@@ -16,11 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chamjolim.bcrenhancer.R
 import com.chamjolim.bcrenhancer.RealCallLogItem
-import com.chamjolim.bcrenhancer.getAudioDuration
+import com.chamjolim.bcrenhancer.getAudioDurationCached
+import com.chamjolim.bcrenhancer.getCachedAudioDuration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -34,11 +37,16 @@ fun RealCallLogCard(
     onLongClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    var audioDuration by remember(item.id) { mutableStateOf<String?>(null) }
+    var audioDuration by remember(item.id) { mutableStateOf(getCachedAudioDuration(item.id)) }
 
-    LaunchedEffect(item.id) {
-        withContext(Dispatchers.IO) {
-            audioDuration = getAudioDuration(context, item.id)
+    if (audioDuration == null) {
+        LaunchedEffect(item.id) {
+            val loaded = withContext(Dispatchers.IO) {
+                getAudioDurationCached(context, item.id)
+            }
+            if (loaded != null) {
+                audioDuration = loaded
+            }
         }
     }
 
@@ -88,7 +96,7 @@ fun RealCallLogCard(
                     Text(
                         text = item.dateString,
                         fontSize = 13.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -104,7 +112,7 @@ fun RealCallLogCard(
                         if (isFavorite) {
                             Icon(
                                 imageVector = Icons.Default.Favorite,
-                                contentDescription = "즐겨찾기",
+                                contentDescription = stringResource(R.string.common_favorite),
                                 tint = Color(0xFFE53935),
                                 modifier = Modifier.size(20.dp)
                             )
@@ -117,7 +125,7 @@ fun RealCallLogCard(
                         Text(
                             text = item.phoneNumber,
                             fontSize = 14.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 

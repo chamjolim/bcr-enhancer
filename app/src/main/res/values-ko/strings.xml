@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BCR Enhancer</string>
+
+    <!-- Common -->
+    <string name="common_save">저장</string>
+    <string name="common_cancel">취소</string>
+    <string name="common_close">닫기</string>
+    <string name="common_back">뒤로가기</string>
+    <string name="common_delete">삭제</string>
+    <string name="common_share">공유</string>
+    <string name="common_retry">다시 시도</string>
+    <string name="common_apply">적용</string>
+    <string name="common_settings">설정</string>
+    <string name="common_open_settings">설정 열기</string>
+    <string name="common_favorite">즐겨찾기</string>
+    <string name="hidden_number">번호 숨김</string>
+
+    <!-- Main Screen -->
+    <string name="main_selected_count">%d개 파일 선택됨</string>
+    <string name="main_filter_desc">검색 필터</string>
+    <string name="main_select_folder_prompt">BCR 오디오 폴더를 지정해 주세요.</string>
+    <string name="main_select_folder_button">폴더 선택하기</string>
+    <string name="main_no_matching_files">일치하는 녹음 파일이 없습니다.</string>
+    <string name="main_share_chooser_title">녹음 파일 공유</string>
+
+    <!-- Player Panel -->
+    <string name="player_restart">처음으로</string>
+    <string name="player_rewind_10">10초 뒤로</string>
+    <string name="player_play_pause">재생/일시정지</string>
+    <string name="player_forward_10">10초 앞으로</string>
+    <string name="player_ai_transcript">AI 대본</string>
+
+    <!-- Filter & Delete Dialogs -->
+    <string name="filter_dialog_title">녹음 파일 검색 필터</string>
+    <string name="filter_name_label">이름으로 검색</string>
+    <string name="filter_phone_label">전화번호로 검색</string>
+    <string name="filter_start_date_label">시작일 (YYYY-MM-DD)</string>
+    <string name="filter_end_date_label">종료일 (YYYY-MM-DD)</string>
+    <string name="filter_direction_label">통화 구분</string>
+    <string name="filter_direction_all">전체</string>
+    <string name="filter_direction_in">수신</string>
+    <string name="filter_direction_out">발신</string>
+    <string name="filter_favorites_only">즐겨찾기(하트) 항목만 검색</string>
+    <string name="filter_reset">필터 초기화</string>
+
+    <string name="delete_dialog_title">녹음 파일 영구 삭제</string>
+    <string name="delete_dialog_message">선택한 %d개의 녹음 파일을 영구적으로 삭제하시겠습니까? 삭제 후에는 복구할 수 없습니다.</string>
+
+    <!-- Theme Modes -->
+    <string name="theme_system">시스템 설정</string>
+    <string name="theme_light">라이트</string>
+    <string name="theme_dark">다크</string>
+
+    <!-- Languages -->
+    <string name="language_system">시스템 설정</string>
+    <string name="language_english">English</string>
+    <string name="language_korean">한국어</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">설정</string>
+    <string name="settings_saved_toast">설정이 저장되었습니다.</string>
+    <string name="settings_folder_section">녹음 파일 저장 폴더</string>
+    <string name="settings_folder_not_set">지정되지 않음</string>
+    <string name="settings_folder_change">폴더 변경</string>
+
+    <string name="settings_template_section">파일명 템플릿</string>
+    <string name="settings_template_restore_default">기본값 복원</string>
+    <string name="settings_template_description">BCR 앱의 [파일명 템플릿] 설정을 그대로 복사해서 입력해 주세요.</string>
+    <string name="settings_template_default_hint">기본값: %1$s</string>
+
+    <string name="settings_language_section">언어</string>
+    <string name="settings_language_description">앱 표시 언어를 선택합니다. 선택 즉시 적용됩니다.</string>
+
+    <string name="settings_dark_mode_section">다크모드</string>
+    <string name="settings_dark_mode_description">앱 화면 테마를 선택합니다. 선택 즉시 적용됩니다.</string>
+
+    <string name="settings_byok_section">BYOK (Gemini AI 설정)</string>
+    <string name="settings_byok_get_key">API 키 발급</string>
+    <string name="settings_byok_privacy_note">API 키는 기기 Keystore로 암호화되어 저장되며 클라우드에 백업되지 않습니다. 민감한 통화 프라이버시가 중요하다면 결제 연동(Paid Tier) 키 사용을 권장합니다.</string>
+    <string name="settings_byok_api_key_label">Gemini API 키</string>
+    <string name="settings_byok_hide_key">키 숨기기</string>
+    <string name="settings_byok_show_key">키 보기</string>
+    <string name="settings_byok_model_label">Gemini 모델명</string>
+    <string name="settings_byok_preset_lite">최신 최저가 (Lite)</string>
+    <string name="settings_byok_preset_flash">최신 균형 (Flash)</string>
+    <string name="settings_byok_model_hint">기본값(%1$s)을 유지하면 새 버전이 출시되어도 앱 수정 없이 최신 경량 모델이 자동 적용됩니다.</string>
+    <string name="settings_byok_test_connection">연결 테스트</string>
+    <string name="settings_byok_testing">확인 중…</string>
+    <string name="settings_byok_test_success">연결 성공: %1$s</string>
+    <string name="settings_byok_remove_key">API 키 제거</string>
+    <string name="settings_byok_removed_toast">API 키가 제거되었습니다.</string>
+
+    <!-- AI Transcript Screen -->
+    <string name="ai_copy_transcript_desc">대본 복사</string>
+    <string name="ai_copied_toast">전체 대본이 클립보드에 복사되었습니다.</string>
+    <string name="ai_clipboard_label">통화 대본</string>
+    <string name="ai_retranscribe_desc">다시 전사</string>
+    <string name="ai_retranscribe_title">오디오 다시 전사</string>
+    <string name="ai_retranscribe_message">녹음 파일을 Gemini에 다시 업로드하여 대본을 새로 추출합니다. 기존 대본과 질문 내역이 덮어씌워집니다.</string>
+    <string name="ai_retranscribe_confirm">다시 전사</string>
+
+    <string name="ai_summary_title">AI 통화 요약</string>
+    <string name="ai_dialogue_header">통화 대화 내역 (%d)</string>
+    <string name="ai_dialogue_tap_hint">말풍선 탭 → 해당 시점 재생</string>
+    <string name="ai_empty_segments">추출된 대화 내역이 없습니다.</string>
+    <string name="ai_followup_header">AI에게 이어서 질문하기</string>
+    <string name="ai_clear_chat">질문 기록 지우기</string>
+    <string name="ai_asking_indicator">대본을 바탕으로 답변을 작성하는 중…</string>
+    <string name="ai_input_placeholder">예: 방금 말한 계좌번호 알려줘</string>
+    <string name="ai_send_desc">질문 전송</string>
+    <string name="ai_sender_you">내 질문</string>
+    <string name="ai_sender_gemini">Gemini</string>
+
+    <string name="ai_quick_q_1">계좌번호·연락처만 뽑아줘</string>
+    <string name="ai_quick_q_2">약속 시간·장소 정리해 줘</string>
+    <string name="ai_quick_q_3">핵심 할 일 목록 만들어 줘</string>
+
+    <string name="ai_missing_key_title">Gemini API 키가 필요합니다</string>
+    <string name="ai_missing_key_desc">본인의 Google AI Studio API 키를 입력하면 통화 녹음을 텍스트 대본과 요약으로 변환하고 이어서 질문할 수 있습니다.</string>
+    <string name="ai_missing_key_button">설정에서 API 키 입력하기</string>
+
+    <string name="ai_progress_preparing_initial">준비 중…</string>
+    <string name="ai_progress_privacy_notice">분석이 끝나면 업로드된 오디오 파일은 Gemini 서버에서 즉시 삭제됩니다.</string>
+    <string name="ai_error_title">AI 분석에 실패했습니다</string>
+
+    <!-- Gemini Service Status & Errors -->
+    <string name="gemini_status_preparing">오디오 파일 준비 중…</string>
+    <string name="gemini_status_uploading">Gemini에 오디오 업로드 중…</string>
+    <string name="gemini_status_processing">오디오 파일 처리 대기 중…</string>
+    <string name="gemini_status_transcribing">AI가 통화 내용을 분석·전사하는 중…</string>
+
+    <string name="gemini_error_enter_api_key">API 키를 입력해 주세요.</string>
+    <string name="gemini_error_missing_api_key">Gemini API 키가 설정되지 않았습니다.</string>
+    <string name="gemini_error_network">네트워크 오류: %1$s</string>
+    <string name="gemini_error_network_fallback">연결에 실패했습니다.</string>
+    <string name="gemini_error_read_audio">녹음 파일을 읽을 수 없습니다. 폴더 권한을 확인해 주세요.</string>
+    <string name="gemini_error_empty_audio">녹음 파일이 비어 있습니다.</string>
+    <string name="gemini_error_transcribe_generic">전사 중 오류가 발생했습니다: %1$s</string>
+    <string name="gemini_error_question_generic">질문 처리 중 오류가 발생했습니다: %1$s</string>
+    <string name="gemini_error_unknown">알 수 없는 오류</string>
+    <string name="gemini_error_upload_start">파일 업로드 세션 시작 실패</string>
+    <string name="gemini_error_upload_url_missing">업로드 URL을 받지 못했습니다.</string>
+    <string name="gemini_error_upload_failed">오디오 파일 업로드 실패</string>
+    <string name="gemini_error_upload_parse">업로드된 파일 정보를 파싱하지 못했습니다.</string>
+    <string name="gemini_error_file_status">파일 상태 조회 실패</string>
+    <string name="gemini_error_file_processing_failed">Gemini 서버에서 오디오 파일 처리에 실패했습니다.</string>
+    <string name="gemini_error_file_processing_timeout">오디오 파일 처리 시간이 초과되었습니다.</string>
+    <string name="gemini_error_transcription_request">전사 요청 실패</string>
+    <string name="gemini_error_request_failed">요청 실패</string>
+    <string name="gemini_error_empty_response">AI 응답이 비어 있습니다.</string>
+    <string name="gemini_error_blocked_safety">안전 필터에 의해 차단되었습니다 (%1$s).</string>
+    <string name="gemini_error_no_candidates">AI 응답 후보가 없습니다.</string>
+    <string name="gemini_error_no_text">AI 응답 텍스트를 찾을 수 없습니다.</string>
+    <string name="gemini_error_blank_text">AI가 빈 응답을 반환했습니다.</string>
+    <string name="gemini_error_invalid_api_key">API 키가 유효하지 않거나 권한이 없습니다. 설정에서 Gemini API 키를 확인해 주세요.</string>
+    <string name="gemini_error_model_not_found">모델을 찾을 수 없습니다 (%1$s). 설정에서 모델명을 확인해 주세요.</string>
+    <string name="gemini_error_quota_exceeded">API 요청 한도(Quota)를 초과했습니다. 잠시 후 다시 시도해 주세요.</string>
+
+    <string name="call_direction_incoming">수신</string>
+    <string name="call_direction_outgoing">발신</string>
+    <string name="default_speaker_label">화자</string>
+    <string name="export_summary_header">[통화 요약]</string>
+    <string name="export_transcript_header">[전체 대화 내역]</string>
+</resources>
